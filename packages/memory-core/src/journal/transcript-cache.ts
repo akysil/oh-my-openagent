@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer"
-import { open, readFile, stat, type FileHandle } from "../fs/resilient"
+import { randomUUID } from "node:crypto"
+import { appendFile, open, readFile, stat, writeFile, type FileHandle } from "../fs/resilient"
 import { fsErrorCode } from "../fs/retry"
 
 import type { TranscriptEntry } from "./entries"
@@ -52,7 +53,7 @@ export class TranscriptTailCache {
     this.tail = { byteOffset: appended.size, mtimeMs: appended.mtimeMs, entries }
   }
 
-  async read(): Promise<TranscriptEntry[]> {
+  async read(mode?: "append"): Promise<TranscriptEntry[]> {
     let size: number
     let mtimeMs: number
     try {
@@ -77,15 +78,39 @@ export class TranscriptTailCache {
         return entries
       }
     }
-    let raw: string
+    let raw: Buffer
     try {
-      raw = await readFile(this.transcriptPath, "utf8")
+      raw = await readFile(this.transcriptPath)
     } catch (error) {
       if (fsErrorCode(error) !== "ENOENT") throw error
       this.tail = undefined
       return []
     }
-    const entries = parseTranscriptRows(raw)
+    // Only cache complete lines. Another writer may finish an unterminated row.
+    if (raw.length > 0 && raw.at(-1) !== 0x0a) {
+      this.release()
+      const offset = raw.lastIndexOf(0x0a) + 1
+      const entries = parseTranscriptRows(raw.toString("utf8", 0, offset))
+      const fragment = raw.subarray(offset)
+      try {
+        entries.push(...parseTranscriptRows(fragment.toString("utf8")))
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error
+        if (mode === "append") {
+          await writeFile(`${this.transcriptPath}.torn-${randomUUID()}`, fragment, { flag: "wx" })
+          const handle = await open(this.transcriptPath, "r+")
+          try {
+            await handle.truncate(offset)
+          } finally {
+            await handle.close()
+          }
+        }
+        return entries
+      }
+      if (mode === "append") await appendFile(this.transcriptPath, "\n")
+      return entries
+    }
+    const entries = parseTranscriptRows(raw.toString("utf8"))
     this.tail = { byteOffset: size, mtimeMs, entries }
     return entries
   }
@@ -97,7 +122,8 @@ export class TranscriptTailCache {
       const length = size - byteOffset
       const buffer = Buffer.alloc(length)
       const { bytesRead } = await handle.read(buffer, 0, length, byteOffset)
-      return parseTranscriptRows(buffer.subarray(0, bytesRead).toString("utf8"))
+      if (bytesRead !== length || buffer.at(-1) !== 0x0a) return undefined
+      return parseTranscriptRows(buffer.toString("utf8"))
     } catch {
       return undefined
     } finally {
