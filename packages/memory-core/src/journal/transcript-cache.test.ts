@@ -38,6 +38,23 @@ function userTurns(count: number) {
 }
 
 describe("TranscriptJournal cache residency (code-yeongyu/senpi#8168)", () => {
+  test.each([9, 1])("reconciles after losing the last %i bytes without joining rows", async (cut) => {
+    // given
+    const { store } = journal()
+    await store.reconcile(userTurns(2))
+    const raw = await resilient.readFile(store.transcriptPath)
+    await resilient.writeFile(store.transcriptPath, raw.subarray(0, -cut))
+    store.releaseCache()
+
+    // when
+    const result = await store.reconcile(userTurns(3))
+    store.releaseCache()
+
+    // then
+    expect(result.appended).toBe(cut === 1 ? 1 : 2)
+    expect((await store.readEntries()).map((row) => row.source_message_id)).toEqual(["m0", "m1", "m2"])
+  })
+
   test("legacy rows stay unchanged on reconcile while new user rows always record an origin", async () => {
     // given
     const { store } = journal()
