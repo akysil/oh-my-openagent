@@ -1,0 +1,134 @@
+# Written by the open-source factory (npm run prove / review): never part of a PR.
+name: factory-proofs
+on:
+  push:
+    branches: ['factory-checks/**']
+permissions:
+  contents: read
+jobs:
+  proofs:
+    name: ${{ matrix.id }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{"commit":"1997d3120c10938bf38b38acb0b8c60234550044","entries":",0,1,2,3,4,5,6,7,8,","id":"base","install":"yes","node":"24","python":""},{"commit":"da99ae94eb606bed6f08bb8d5618b2f0b7100bf1","entries":",8,","id":"broken1","install":"yes","node":"24","python":""},{"commit":"c7f3dfdab3343826938835d7e0e646cfe450da78","entries":",0,1,2,3,4,5,6,7,8,","id":"branch","install":"yes","node":"24","python":""}]
+    env:
+      FP_BASE_BRANCH: "dev"
+      FP_BRANCH: c7f3dfdab3343826938835d7e0e646cfe450da78
+      FP_COMMIT: ${{ matrix.commit }}
+      FP_INSTALL: ${{ matrix.install }}
+      FP_MANIFEST: 3b70d011dde8535b336b14218564532720c1b1efc0de4c4046557181413c3859
+      FP_TIMEOUT: '1800'
+      FP_VERSION: ${{ matrix.id }}
+      NX_DAEMON: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          filter: blob:none
+      - name: this version
+        run: |
+          mkdir -p "$RUNNER_TEMP/fc/res" "$RUNNER_TEMP/fc/proofs"
+          git ls-tree -r -z HEAD .factory-proofs/ | while IFS= read -r -d '' row; do
+            meta=${row%%$'\t'*}; path=${row#*$'\t'}; to="$RUNNER_TEMP/fc/proofs/${path#.factory-proofs/}"
+            mkdir -p "$(dirname -- "$to")"
+            git cat-file blob "${meta##* }" > "$to"
+            case $meta in 100755*) chmod +x "$to";; esac
+          done
+          [ "$(sha256sum < "$RUNNER_TEMP/fc/proofs/manifest.json" | cut -d' ' -f1)" = "$FP_MANIFEST" ]
+          git checkout --quiet --detach "$FP_COMMIT"
+          git update-ref "refs/remotes/origin/$FP_BASE_BRANCH" 1997d3120c10938bf38b38acb0b8c60234550044
+          git symbolic-ref refs/remotes/origin/HEAD "refs/remotes/origin/$FP_BASE_BRANCH"
+          git config --global user.name "$(git log -1 --format=%an)"
+          git config --global user.email "$(git log -1 --format=%ae)"
+          git fetch --quiet --force --tags https://github.com/code-yeongyu/oh-my-openagent || echo "upstream's tags could not be fetched"
+          echo "$FP_VERSION: $(git rev-parse HEAD), tree $(git rev-parse 'HEAD^{tree}')"
+          cat > "$RUNNER_TEMP/fc/setup.sh" <<'FACTORY_EOF'
+          i=$1
+          r="$RUNNER_TEMP/fc/res"
+          echo "$FS_CMD" | base64 -d > "$RUNNER_TEMP/fc/setup-$i.sh"
+          unset FS_CMD
+          bash --noprofile --norc -eo pipefail "$RUNNER_TEMP/fc/setup-$i.sh" 2>&1 | tee "$r/setup-$i.out"
+          c=${PIPESTATUS[0]}
+          echo "$c" > "$r/setup-$i.code"
+          [ "$c" -eq 0 ] || echo "::warning::setup step failed (exit $c)"
+          exit 0
+          FACTORY_EOF
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: package managers
+        run: corepack enable || true
+      - name: "setup 1: Set up Bun 1.5.0"
+        id: setup0
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 40
+        uses: "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6"
+        with: {"bun-version":"1.5.0"}
+      - name: "setup 2: Set the changelog gate's base commit"
+        id: setup1
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 40
+        env: {"FS_CMD":"YmFzZT0iJChnaXQgcmV2LXBhcnNlIC0tdmVyaWZ5ICdvcmlnaW4vSEVBRF57Y29tbWl0fScpIgp7CiAgZWNobyAiQ0hBTkdFTE9HX0dBVEVfQkFTRT0kYmFzZSIKICBlY2hvICJDSEFOR0VMT0dfR0FURV9CQVNFX1JFRj1kZXYiCiAgZWNobyAiQ0hBTkdFTE9HX0dBVEVfUkVMRUFTRT0wIgogIGVjaG8gIkNIQU5HRUxPR19HQVRFX0xBQkVMUz1bXSIKfSA+PiAiJEdJVEhVQl9FTlYi"}
+        shell: bash
+        run: bash "$RUNNER_TEMP/fc/setup.sh" 1
+      - name: "tracked files as committed (setup before)"
+        if: ${{ !cancelled() }}
+        run: git reset --hard --quiet
+      - name: install
+        if: ${{ !cancelled() }}
+        timeout-minutes: 65
+        run: bash "$RUNNER_TEMP/fc/proofs/run.sh" install
+      - name: "proof 1: cut"
+        if: ${{ !cancelled() && contains(matrix.entries, ',0,') }}
+        timeout-minutes: 35
+        run: bash "$RUNNER_TEMP/fc/proofs/run.sh" 0
+      - name: "proof 2: lf"
+        if: ${{ !cancelled() && contains(matrix.entries, ',1,') }}
+        timeout-minutes: 35
+        run: bash "$RUNNER_TEMP/fc/proofs/run.sh" 1
+      - name: "proof 3: growth-cut"
+        if: ${{ !cancelled() && contains(matrix.entries, ',2,') }}
+        timeout-minutes: 35
+        run: bash "$RUNNER_TEMP/fc/proofs/run.sh" 2
+      - name: "proof 4: growth-lf"
+        if: ${{ !cancelled() && contains(matrix.entries, ',3,') }}
+        timeout-minutes: 35
+        run: bash "$RUNNER_TEMP/fc/proofs/run.sh" 3
+      - name: "proof 5: first"
+        if: ${{ !cancelled() && contains(matrix.entries, ',4,') }}
+        timeout-minutes: 35
+        run: bash "$RUNNER_TEMP/fc/proofs/run.sh" 4
+      - name: "proof 6: healthy"
+        if: ${{ !cancelled() && contains(matrix.entries, ',5,') }}
+        timeout-minutes: 35
+        run: bash "$RUNNER_TEMP/fc/proofs/run.sh" 5
+      - name: "proof 7: strict"
+        if: ${{ !cancelled() && contains(matrix.entries, ',6,') }}
+        timeout-minutes: 35
+        run: bash "$RUNNER_TEMP/fc/proofs/run.sh" 6
+      - name: "proof 8: cold-cache"
+        if: ${{ !cancelled() && contains(matrix.entries, ',7,') }}
+        timeout-minutes: 35
+        run: bash "$RUNNER_TEMP/fc/proofs/run.sh" 7
+      - name: "proof 9: retention"
+        if: ${{ !cancelled() && contains(matrix.entries, ',8,') }}
+        timeout-minutes: 35
+        run: bash "$RUNNER_TEMP/fc/proofs/run.sh" 8
+      - name: results
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/fc/res"
+          [ "${{ steps.setup0.outcome }}" = success ] && echo 0 > "$RUNNER_TEMP/fc/res/setup-0.code" || echo 1 > "$RUNNER_TEMP/fc/res/setup-0.code"
+          ls -la "$RUNNER_TEMP/fc/res"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: proofs-${{ matrix.id }}
+          path: ${{ runner.temp }}/fc/res
+          retention-days: 7

@@ -1,0 +1,171 @@
+{
+  "attempt": 1,
+  "by": "review 4",
+  "entries": [
+    {
+      "command": "bun journal-recovery.ts cut",
+      "kind": "bug",
+      "name": "cut",
+      "variants": [
+        "C1",
+        "C6"
+      ]
+    },
+    {
+      "command": "bun journal-recovery.ts lf",
+      "kind": "bug",
+      "name": "lf",
+      "variants": [
+        "C2",
+        "C6"
+      ]
+    },
+    {
+      "command": "bun journal-recovery.ts growth-cut",
+      "kind": "bug",
+      "name": "growth-cut",
+      "variants": [
+        "C3"
+      ]
+    },
+    {
+      "command": "bun journal-recovery.ts growth-lf",
+      "kind": "bug",
+      "name": "growth-lf",
+      "variants": [
+        "C3"
+      ]
+    },
+    {
+      "command": "bun journal-recovery.ts first",
+      "kind": "bug",
+      "name": "first",
+      "variants": [
+        "C4",
+        "C6"
+      ]
+    },
+    {
+      "command": "bun journal-recovery.ts healthy",
+      "kind": "keeps-working",
+      "name": "healthy",
+      "variants": [
+        "C5"
+      ]
+    },
+    {
+      "command": "bun journal-recovery.ts strict",
+      "kind": "keeps-working",
+      "name": "strict",
+      "variants": [
+        "C5"
+      ]
+    },
+    {
+      "command": "bun test packages/memory-core/src/journal/transcript-cache.test.ts -t \"reconciles after losing\"",
+      "keep": [
+        "packages/memory-core/src/journal/transcript-cache.test.ts"
+      ],
+      "kind": "bug",
+      "name": "cold-cache",
+      "variants": [
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "brokenAt": {
+        "commit": "29b9023cb7f19a3f20ee2305bc31c42f0ed1747d"
+      },
+      "command": "bun journal-retention.ts",
+      "kind": "bug",
+      "name": "retention",
+      "variants": [
+        "C7"
+      ]
+    }
+  ],
+  "files": [
+    {
+      "executable": false,
+      "path": "files/journal-recovery.ts",
+      "sha256": "cbbe00bb6b8fc1c64da2184b1268352f0683f9443ef7519a8f566550e3710dc3"
+    },
+    {
+      "executable": false,
+      "path": "files/journal-retention.ts",
+      "sha256": "fc07f63ea580d7fca5ffa7babffb56333951042944e0c221f9a826c2f5960494"
+    }
+  ],
+  "install": "bun install --frozen-lockfile",
+  "plan": {
+    "base": "1997d3120c10938bf38b38acb0b8c60234550044",
+    "machines": [
+      {
+        "commit": "1997d3120c10938bf38b38acb0b8c60234550044",
+        "entries": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "id": "base",
+        "install": true,
+        "node": "24",
+        "python": ""
+      },
+      {
+        "commit": "da99ae94eb606bed6f08bb8d5618b2f0b7100bf1",
+        "entries": [
+          8
+        ],
+        "id": "broken1",
+        "install": true,
+        "node": "24",
+        "python": ""
+      },
+      {
+        "commit": "c7f3dfdab3343826938835d7e0e646cfe450da78",
+        "entries": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "id": "branch",
+        "install": true,
+        "node": "24",
+        "python": ""
+      }
+    ]
+  },
+  "setup": {
+    "runsOn": "ubuntu-latest",
+    "steps": [
+      {
+        "name": "Set up Bun 1.5.0",
+        "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+        "when": "before",
+        "with": {
+          "bun-version": "1.5.0"
+        }
+      },
+      {
+        "name": "Set the changelog gate's base commit",
+        "run": "base=\"$(git rev-parse --verify 'origin/HEAD^{commit}')\"\n{\n  echo \"CHANGELOG_GATE_BASE=$base\"\n  echo \"CHANGELOG_GATE_BASE_REF=dev\"\n  echo \"CHANGELOG_GATE_RELEASE=0\"\n  echo \"CHANGELOG_GATE_LABELS=[]\"\n} >> \"$GITHUB_ENV\"",
+        "when": "before"
+      }
+    ]
+  },
+  "timeoutMinutes": 30
+}
