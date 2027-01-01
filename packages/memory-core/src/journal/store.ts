@@ -281,7 +281,7 @@ export class TranscriptJournal {
   }
 
   private async appendUnlocked(entries: readonly TranscriptEntry[]): Promise<AppendResult> {
-    const existing = await this.readEntriesUnlocked()
+    const existing = await this.transcript.read("append")
     const sourceIds = new Set(existing.map((entry) => entry.source_line_id))
     const fresh: TranscriptEntry[] = []
     let skipped = 0
