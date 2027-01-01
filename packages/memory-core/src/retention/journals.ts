@@ -195,6 +195,11 @@ async function removeUnderLock(
     verdict = await lock(join(dir, LOCK), async () => {
       const current = await judge(context, dir, true, gate)
       if (typeof current === "string") return current
+      for (const name of await listNames(dir)) {
+        if (/^transcript\.jsonl\.torn-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(name)) {
+          await unlinkIfPresent(join(dir, name))
+        }
+      }
       if (current.kind === "never") {
         await unlinkIfPresent(join(dir, STATE))
         await unlinkIfPresent(join(dir, TRANSCRIPT))
